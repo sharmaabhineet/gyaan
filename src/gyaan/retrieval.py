@@ -1,15 +1,8 @@
 import re
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
 
-DEFAULT_KNOWLEDGE_PATHS: tuple[str, ...] = (
-    "docs/philosophy.md",
-    "docs/adr/0001-first-principles.md",
-    "docs/glossary.md",
-    "docs/roadmap.md",
-)
+from gyaan.documents import Document
 
 STOP_WORDS: frozenset[str] = frozenset(
     {
@@ -65,13 +58,6 @@ STOP_WORDS: frozenset[str] = frozenset(
 _TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
 
 
-@dataclass(frozen=True)
-class Document:
-    identifier: str
-    source_path: str
-    content: str
-
-
 def tokenize(text: str) -> list[str]:
     """Normalize text to lowercase alphanumeric tokens without common stop words."""
     raw_tokens = _TOKEN_PATTERN.findall(text.lower())
@@ -97,32 +83,6 @@ class DocumentRetriever:
 
         self._documents = tuple(documents)
         self._default_limit = default_limit
-
-    @classmethod
-    def from_directory(
-        cls,
-        root_path: str | Path,
-        paths: Sequence[str] = DEFAULT_KNOWLEDGE_PATHS,
-        default_limit: int = 3,
-    ) -> "DocumentRetriever":
-        base_path = Path(root_path)
-        documents: list[Document] = []
-
-        for relative_path in paths:
-            normalized_path = PurePosixPath(relative_path).as_posix()
-            file_path = base_path / normalized_path
-            content = file_path.read_text(encoding="utf-8").strip()
-            if not content:
-                continue
-            documents.append(
-                Document(
-                    identifier=normalized_path,
-                    source_path=normalized_path,
-                    content=content,
-                )
-            )
-
-        return cls(documents=documents, default_limit=default_limit)
 
     def retrieve(
         self,

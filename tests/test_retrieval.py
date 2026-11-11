@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from gyaan.retrieval import Document, DocumentRetriever, tokenize
+from gyaan.documents import Document, load_documents
+from gyaan.retrieval import DocumentRetriever, tokenize
 
 
 def test_tokenize_normalizes_case_and_removes_stop_words() -> None:
@@ -164,9 +165,10 @@ def test_retrieve_rejects_invalid_limits() -> None:
         retriever.retrieve("architecture", limit=0)
 
 
-def test_from_directory_retrieves_relevant_repository_documents() -> None:
+def test_retrieve_selects_relevant_repository_documents() -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    retriever = DocumentRetriever.from_directory(repo_root)
+    documents = load_documents(repo_root)
+    retriever = DocumentRetriever(documents)
 
     results = retriever.retrieve("Why does Gyaan avoid agent frameworks?", limit=2)
     source_paths = [doc.source_path for doc in results]
