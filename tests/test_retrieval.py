@@ -68,6 +68,24 @@ def test_retrieve_orders_multiple_matching_documents_by_relevance() -> None:
     assert results == [adr_doc, glossary_doc]
 
 
+def test_retrieve_prefers_distinct_matches_over_single_term_repeats() -> None:
+    single_term_repeated = Document(
+        identifier="docs/repeated.md",
+        source_path="docs/repeated.md",
+        content="Gyaan Gyaan Gyaan Gyaan Gyaan.",
+    )
+    multi_term_match = Document(
+        identifier="docs/specific.md",
+        source_path="docs/specific.md",
+        content="Gyaan avoids orchestration frameworks.",
+    )
+    retriever = DocumentRetriever([single_term_repeated, multi_term_match])
+
+    results = retriever.retrieve("Why does Gyaan avoid frameworks?")
+
+    assert results == [multi_term_match, single_term_repeated]
+
+
 def test_retrieve_breaks_ties_deterministically_by_identifier() -> None:
     doc_b = Document(
         identifier="docs/b.md",
@@ -87,7 +105,7 @@ def test_retrieve_breaks_ties_deterministically_by_identifier() -> None:
     assert retriever_two.retrieve("deterministic retrieval") == [doc_a, doc_b]
 
 
-def test_retrieve_returns_empty_list_for_empty_or_stop_word_only_queries() -> None:
+def test_retrieve_returns_empty_for_blank_punctuation_or_stop_words() -> None:
     docs = [
         Document(
             identifier="docs/philosophy.md",
@@ -99,6 +117,7 @@ def test_retrieve_returns_empty_list_for_empty_or_stop_word_only_queries() -> No
 
     assert retriever.retrieve("") == []
     assert retriever.retrieve("   ") == []
+    assert retriever.retrieve("??? --- !!!") == []
     assert retriever.retrieve("what is the and how") == []
 
 
@@ -123,7 +142,7 @@ def test_retrieve_handles_repeated_query_terms_and_document_term_frequency() -> 
     repeated_mention = Document(
         identifier="docs/b.md",
         source_path="docs/b.md",
-        content=("Observability matters. Good observability makes debugging easier."),
+        content="Observability matters. Good observability makes debugging easier.",
     )
     retriever = DocumentRetriever([single_mention, repeated_mention])
 
@@ -156,6 +175,22 @@ def test_retrieve_returns_empty_list_for_empty_document_collection() -> None:
     assert retriever.retrieve("What makes a system AI-native?") == []
 
 
+def test_retrieve_ignores_documents_with_no_indexable_tokens() -> None:
+    stopword_only_doc = Document(
+        identifier="docs/stopwords.md",
+        source_path="---",
+        content="the and is of to",
+    )
+    valid_doc = Document(
+        identifier="docs/valid.md",
+        source_path="docs/valid.md",
+        content="Deterministic retrieval architecture.",
+    )
+    retriever = DocumentRetriever([stopword_only_doc, valid_doc])
+
+    assert retriever.retrieve("deterministic") == [valid_doc]
+
+
 def test_retrieve_rejects_invalid_limits() -> None:
     with pytest.raises(ValueError, match="default_limit must be at least 1"):
         DocumentRetriever([], default_limit=0)
@@ -173,5 +208,7 @@ def test_retrieve_selects_relevant_repository_documents() -> None:
     results = retriever.retrieve("Why does Gyaan avoid agent frameworks?", limit=2)
     source_paths = [doc.source_path for doc in results]
 
-    assert "docs/adr/0001-first-principles.md" in source_paths
-    assert "docs/philosophy.md" in source_paths
+    assert source_paths == [
+        "docs/philosophy.md",
+        "docs/adr/0001-first-principles.md",
+    ]

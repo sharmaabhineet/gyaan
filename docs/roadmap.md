@@ -5,6 +5,7 @@
 - [x] Article 01 — What Makes a System AI-Native?
 - [x] Article 02 — Building the First AI-Native System
 - [x] Article 03 — Prompts as Programs
+- [ ] Article 04 — Context Acquisition
 - [ ] Runtime
 - [ ] Memory
 - [ ] Planning
@@ -14,6 +15,5 @@
 - [ ] Evaluation
 - [ ] Production release
 
-Gyaan can now compose a prompt from instructions, optional context, and
-a question, but nothing yet supplies that context. Acquiring useful
-context is the next open problem.
+Gyaan now supports deterministic context acquisition over a curated local
+collection of Markdown documents (Article 04 implementation in progress).

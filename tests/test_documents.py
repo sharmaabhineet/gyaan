@@ -9,7 +9,7 @@ def test_load_documents_loads_curated_markdown_files(tmp_path: Path) -> None:
     docs_dir = tmp_path / "docs"
     docs_dir.mkdir()
     (docs_dir / "philosophy.md").write_text(
-        "# Philosophy\n\nBuild from first principles.\n",
+        "# Philosophy\n\nBuild from first principles.\r\n",
         encoding="utf-8",
     )
     (docs_dir / "glossary.md").write_text(
@@ -88,7 +88,12 @@ def test_load_documents_raises_when_root_path_is_a_file(tmp_path: Path) -> None:
         load_documents(file_root)
 
 
-def test_load_documents_rejects_unsupported_file_types(tmp_path: Path) -> None:
+def test_load_documents_rejects_empty_or_unsupported_file_types(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="Document path must not be empty"):
+        load_documents(tmp_path, paths=["   "])
+
     notes_file = tmp_path / "notes.txt"
     notes_file.write_text("Plain text file.", encoding="utf-8")
 
@@ -113,6 +118,35 @@ def test_load_documents_rejects_non_relative_or_escaping_paths(
         match="Document path must be relative to the knowledge root",
     ):
         load_documents(tmp_path, paths=["/etc/passwd.md"])
+
+
+def test_load_documents_rejects_directory_matching_document_path(
+    tmp_path: Path,
+) -> None:
+    dir_as_doc = tmp_path / "docs" / "folder.md"
+    dir_as_doc.mkdir(parents=True)
+
+    with pytest.raises(
+        OSError,
+        match="Knowledge document path is not a regular file: docs/folder.md",
+    ):
+        load_documents(tmp_path, paths=["docs/folder.md"])
+
+
+def test_load_documents_rejects_symlink_escaping_root(tmp_path: Path) -> None:
+    outside_file = tmp_path / "outside.md"
+    outside_file.write_text("Outside root.", encoding="utf-8")
+
+    root_dir = tmp_path / "knowledge"
+    root_dir.mkdir()
+    symlink_path = root_dir / "escaped.md"
+    symlink_path.symlink_to(outside_file)
+
+    with pytest.raises(
+        ValueError,
+        match="Document path escapes knowledge root: escaped.md",
+    ):
+        load_documents(root_dir, paths=["escaped.md"])
 
 
 def test_load_documents_normalizes_stable_identifiers_and_deduplicates(

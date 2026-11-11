@@ -1,9 +1,10 @@
+from pathlib import Path
 from unittest.mock import Mock
 
 from gyaan.app import GyaanApplication
 from gyaan.chat_model import ChatModel
 from gyaan.context import assemble_context
-from gyaan.documents import Document
+from gyaan.documents import Document, load_documents
 from gyaan.echo_model import EchoModel
 from gyaan.research_prompt import ResearchPrompt, ResearchPromptInput
 from gyaan.retrieval import DocumentRetriever
@@ -92,4 +93,19 @@ def test_application_omits_context_when_retrieval_finds_no_matches() -> None:
 
     model.generate.assert_called_once_with(
         prompt.build(ResearchPromptInput(question=question, context=None))
+    )
+
+
+def test_application_acquires_context_from_repository_knowledge_collection() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    documents = load_documents(repo_root)
+    retriever = DocumentRetriever(documents)
+    application = GyaanApplication(EchoModel(), ResearchPrompt(), retriever)
+
+    response = application.run("Why does Gyaan avoid agent frameworks?")
+
+    assert "Source: docs/philosophy.md" in response
+    assert "Source: docs/adr/0001-first-principles.md" in response
+    assert (
+        "Project Gyaan will intentionally avoid AI orchestration frameworks" in response
     )

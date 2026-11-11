@@ -72,7 +72,7 @@ def test_assemble_context_removes_duplicate_entries() -> None:
     assert context == "Source: docs/philosophy.md\n\nBuild from first principles."
 
 
-def test_assemble_context_bounds_output_length() -> None:
+def test_assemble_context_bounds_output_length_for_oversized_first_document() -> None:
     first = Document(
         identifier="docs/first.md",
         source_path="docs/first.md",
@@ -90,6 +90,33 @@ def test_assemble_context_bounds_output_length() -> None:
     assert len(context) <= 60
     assert context.startswith("Source: docs/first.md\n\n")
     assert "docs/second.md" not in context
+
+
+def test_assemble_context_omits_subsequent_document_that_exceeds_budget() -> None:
+    first = Document(
+        identifier="docs/first.md",
+        source_path="docs/first.md",
+        content="Complete first document.",
+    )
+    second = Document(
+        identifier="docs/second.md",
+        source_path="docs/second.md",
+        content="Second document that is too long to fit completely in budget.",
+    )
+
+    context = assemble_context([first, second], max_chars=60)
+
+    assert context == "Source: docs/first.md\n\nComplete first document."
+
+
+def test_assemble_context_returns_none_when_budget_cannot_fit_header() -> None:
+    doc = Document(
+        identifier="docs/philosophy.md",
+        source_path="docs/philosophy.md",
+        content="Build from first principles.",
+    )
+
+    assert assemble_context([doc], max_chars=10) is None
 
 
 def test_assemble_context_rejects_non_positive_max_chars() -> None:

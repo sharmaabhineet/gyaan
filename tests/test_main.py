@@ -219,6 +219,25 @@ def test_create_application_configures_retriever_from_environment(
     assert result is application
 
 
+def test_create_application_prefers_explicit_knowledge_path_over_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GYAAN_PROVIDER", raising=False)
+    monkeypatch.setenv("GYAAN_KNOWLEDGE_PATH", "/env/root")
+
+    load_documents_mock = Mock(return_value=[Mock()])
+
+    monkeypatch.setattr("gyaan.main.EchoModel", Mock(return_value=Mock()))
+    monkeypatch.setattr("gyaan.main.ResearchPrompt", Mock(return_value=Mock()))
+    monkeypatch.setattr("gyaan.main.load_documents", load_documents_mock)
+    monkeypatch.setattr("gyaan.main.DocumentRetriever", Mock(return_value=Mock()))
+    monkeypatch.setattr("gyaan.main.GyaanApplication", Mock(return_value=Mock()))
+
+    create_application(knowledge_path="/cli/root")
+
+    load_documents_mock.assert_called_once_with("/cli/root")
+
+
 def test_main_runs_end_to_end_with_echo_and_repository_knowledge(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
