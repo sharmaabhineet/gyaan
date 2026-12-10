@@ -25,44 +25,68 @@ Every article, every commit, every release, and every design decision lives here
 
 ## Current Status
 
-Project Gyaan is now in the implementation phase. The current system
-provides a command-line application with a provider-independent
-`ChatModel` abstraction and implementations for Echo, OpenAI, and Ollama.
-Prompt construction is a separate, deterministic step: `ResearchPrompt`
-builds the prompt sent to the model from application instructions, an
-optional context, and the user's question.
+Project Gyaan is in the implementation phase. The current system provides:
+
+- A command-line application with a provider-independent `ChatModel` abstraction and implementations for Echo, OpenAI, and Ollama.
+- Deterministic prompt construction via `ResearchPrompt`, which builds model input from application instructions, optional retrieved context, and the user's question.
+- Deterministic context acquisition over a curated local collection of Markdown documents (`docs/philosophy.md`, `docs/adr/0001-first-principles.md`, `docs/glossary.md`, and `docs/roadmap.md`), supplying source-attributed knowledge to `ResearchPrompt`.
 
 See the roadmap for what comes next.
 
 ## Architecture
 
-The user's question is not the prompt sent to the model. `GyaanApplication`
-asks `ResearchPrompt` to render a prompt — instructions, optional context,
-and the question — before handing it to a `ChatModel`, which stays
-independent of any specific provider:
+The user's question is not the prompt sent to the model. When local knowledge retrieval is configured, `GyaanApplication` retrieves relevant documents for the question, assembles them into a bounded context string with explicit `Source:` attribution, and passes both the question and context to `ResearchPrompt` before invoking `ChatModel`:
 
 ```
-User Question
-      |
-      v
-GyaanApplication
-      |
-      v
-ResearchPrompt
-      |
-      v
-Rendered Prompt
-      |
-      v
-    ChatModel
-    /   |    \
-   /    |     \
-Echo  OpenAI  Ollama
+                 User Question
+                       |
+                       v
+                GyaanApplication
+                       |
+               +-------+--------+
+               |                |
+               v                |
+        Context Retrieval       |
+               |                |
+               v                |
+        Relevant Context        |
+               |                |
+               +-------+--------+
+                       |
+                       v
+                 ResearchPrompt
+                       |
+                       v
+                 Rendered Prompt
+                       |
+                       v
+                   ChatModel
+                   /   |    \
+                  /    |     \
+               Echo  OpenAI  Ollama
 ```
 
-Changing the model provider is a composition/configuration change, not an
-application-layer change. Changing what the model is told is a
-`ResearchPrompt` change, not a `ChatModel` change.
+Each responsibility has a clear boundary:
+
+- **Document loading (`gyaan.documents`)**: Loads a curated collection of repository Markdown documents into immutable `Document` value objects.
+- **Retrieval (`gyaan.retrieval`)**: `DocumentRetriever` performs deterministic lexical matching over in-memory documents without model calls or filesystem access.
+- **Context assembly (`gyaan.context`)**: `assemble_context()` formats matching documents with `Source: <path>` attribution, preserves deterministic rank order, removes duplicates, and enforces a character budget.
+- **Prompt construction (`gyaan.research_prompt`)**: `ResearchPrompt` combines application instructions, optional contextual data, and the user's question.
+- **Model capability (`gyaan.chat_model`)**: `ChatModel` executes generation against Echo, OpenAI, or Ollama.
+
+### Current Retrieval Method and Limitations
+
+`DocumentRetriever` implements deterministic lexical retrieval:
+
+1. Normalizes query and document text to lowercase alphanumeric tokens and filters a small set of common English stop words.
+2. Ranks matching documents primarily by the number of distinct query terms present in the document, secondarily by the total occurrences of those matched terms, and finally by document identifier as a deterministic tie-breaker.
+3. Excludes documents with zero matching query terms and returns at most the top $K$ results (`default_limit=3`).
+
+**Known limitations:**
+
+- **Lexical matching only**: Because ranking relies on exact normalized token overlap, synonyms and paraphrases that do not share keywords with the source documents will not match.
+- **Whole-document granularity**: The current curated Markdown documents are small enough to include directly within the context budget (`6000` characters). Larger documents will require passage-level chunking so a single file does not crowd out other sources.
+- **Static local corpus**: Retrieval operates over an explicitly curated local Markdown collection rather than dynamic external sources.
 
 ## Running Gyaan
 
@@ -83,6 +107,23 @@ Gyaan reads configuration from environment variables (see [`.env.example`](.env.
 ```bash
 gyaan "What makes a system AI-native?"
 ```
+
+### Enabling Local Repository Knowledge
+
+Point Gyaan at the repository root using `--knowledge-path` or `GYAAN_KNOWLEDGE_PATH` to acquire relevant context from Gyaan's documentation before constructing the prompt:
+
+```bash
+gyaan --knowledge-path . "Why does Gyaan avoid agent frameworks?"
+```
+
+Or via environment variable:
+
+```bash
+export GYAAN_KNOWLEDGE_PATH=.
+gyaan "Why does Gyaan avoid agent frameworks?"
+```
+
+With the default `echo` provider, Gyaan prints the complete rendered prompt — including application instructions, the retrieved `Source:` sections, and the question — without making an LLM call.
 
 ### OpenAI
 
